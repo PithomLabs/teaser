@@ -30,6 +30,7 @@ func main() {
 	audioPath := flag.String("audio", "", "path to audio file (mp3, wav, etc.)")
 	audioVol := flag.Float64("volume", 0.8, "audio volume (0.0-1.0)")
 	audioFade := flag.Duration("audio-fade", 1*time.Second, "audio fade-in and fade-out duration")
+	crossfade := flag.Bool("crossfade", true, "enable crossfade transitions between panels")
 	flag.Parse()
 
 	// --- Step 1: Discover PNG files ---
@@ -65,7 +66,10 @@ func main() {
 	fmt.Printf("Selected:     %d frames (step=%d)\n", len(selected), *step)
 	fmt.Printf("Target H:     %dpx\n", *targetHeight)
 	fmt.Printf("Duration:     %.1fs\n", *duration)
-	fmt.Printf("Fade:         %s\n", *fade)
+	fmt.Printf("Crossfade:    %v\n", *crossfade)
+	if *crossfade {
+		fmt.Printf("Fade:         %s\n", *fade)
+	}
 	if *audioPath != "" {
 		fmt.Printf("Audio:        %s\n", *audioPath)
 		fmt.Printf("Volume:       %.0f%%\n", *audioVol*100)
@@ -100,9 +104,9 @@ func main() {
 		w, h := bounds.Dx(), bounds.Dy()
 		newW := w * *targetHeight / h
 
-		// Use bilinear interpolation for quality downscaling
+		// Use CatmullRom interpolation for sharp downscaling
 		dst := image.NewRGBA(image.Rect(0, 0, newW, *targetHeight))
-		xdraw.BiLinear.Scale(dst, dst.Bounds(), img, bounds, draw.Over, nil)
+		xdraw.CatmullRom.Scale(dst, dst.Bounds(), img, bounds, draw.Over, nil)
 
 		// Pad narrower images to exact targetW so all frames share one size
 		// (moviego transitions require identical clip dimensions)
@@ -129,35 +133,42 @@ func main() {
 		fmt.Printf("  [%d/%d] %s -> %s (%dx%d)\n", i+1, len(selected), name, filepath.Base(dstPath), newW, *targetHeight)
 	}
 
-	// --- Step 4: Compute frame duration and rate for transitions ---
-	//
-	// Total timeline = (numFrames * frameDur) - ((numFrames-1) * fadeDur)
-	// Solving for fps:
-	//   fps = numFrames / (targetDuration + (numFrames-1) * fadeDur)
+	// --- Step 4: Compute frame duration and rate ---
 	numFrames := len(resizedPaths)
 	fadeDur := *fade
-	overlapTotal := time.Duration(numFrames-1) * fadeDur
-	frameDurSec := (*duration*float64(time.Second) + float64(overlapTotal)) / float64(numFrames)
-	frameDur := time.Duration(frameDurSec)
-
-	// Rational rate: fps = numFrames / (dur + overlap)
-	// To avoid floating-point, compute as fraction:
-	//   numFrames / (durSec + overlapSec)
-	//   = numFrames * 1e9 / (durNano + overlapNano)
-	// Then reduce by GCD.
 	durNano := int64(*duration * float64(time.Second))
-	overlapNano := int64(overlapTotal)
-	rateNum := int64(numFrames) * int64(time.Second)
-	rateDen := durNano + overlapNano
+
+	var frameDur time.Duration
+	var rateNum, rateDen int64
+
+	if *crossfade && fadeDur > 0 {
+		// With crossfade: total = (N * frameDur) - ((N-1) * fadeDur)
+		// fps = numFrames / (targetDuration + (numFrames-1) * fadeDur)
+		overlapTotal := time.Duration(numFrames-1) * fadeDur
+		frameDurSec := (*duration*float64(time.Second) + float64(overlapTotal)) / float64(numFrames)
+		frameDur = time.Duration(frameDurSec)
+		overlapNano := int64(overlapTotal)
+		rateNum = int64(numFrames) * int64(time.Second)
+		rateDen = durNano + overlapNano
+	} else {
+		// Without crossfade: total = numFrames * frameDur
+		// fps = numFrames / targetDuration
+		frameDur = time.Duration(*duration * float64(time.Second) / float64(numFrames))
+		rateNum = int64(numFrames) * int64(time.Second)
+		rateDen = durNano
+	}
+
 	g := gcd(rateNum, rateDen)
 	rateNum /= g
 	rateDen /= g
 
 	fmt.Printf("\nFrame dur:    %s (%.2f fps)\n", frameDur, float64(time.Second)/float64(frameDur))
 	fmt.Printf("Rate:         %d/%d\n", rateNum, rateDen)
-	fmt.Printf("Overlap total: %s (%d transitions)\n", overlapTotal, numFrames-1)
+	if *crossfade && fadeDur > 0 {
+		fmt.Printf("Overlap total: %s (%d transitions)\n", time.Duration(numFrames-1)*fadeDur, numFrames-1)
+	}
 
-	// --- Step 5: Build moviego sequence with crossfades ---
+	// --- Step 5: Build moviego sequence ---
 	seq := mgo.NewSequence()
 
 	for i, path := range resizedPaths {
@@ -168,8 +179,8 @@ func main() {
 		clip = clip.WithDuration(frameDur)
 		seq.Add(clip)
 
-		// Add crossfade between this clip and the next
-		if i < len(resizedPaths)-1 && fadeDur > 0 {
+		// Add crossfade between this clip and the next (if enabled)
+		if *crossfade && i < len(resizedPaths)-1 && fadeDur > 0 {
 			seq.Then(mgo.Crossfade(fadeDur))
 		}
 	}
