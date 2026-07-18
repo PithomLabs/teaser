@@ -70,4 +70,4 @@ If you're building video pipelines and you haven't looked at Go, you should. And
 
 ---
 
-*The Odyssey Illustrated is a graphic novel rendition of Homer's epic, currently in development. Watch the trailer on [YouTube](https://www.youtube.com/watch?v=DP0OUpaHWPU). The teaser tool is available as a standalone project.*
+*[The Odyssey Illustrated](https://ko-fi.com/s/5e4efa4818) is a graphic novel rendition of Homer's epic. Watch the trailer on [YouTube](https://www.youtube.com/watch?v=DP0OUpaHWPU). The teaser tool is available as a standalone project.*
