@@ -1,6 +1,6 @@
 # Graphic Novel Teaser Generator
 
-![The Odyssey Illustrated — Opening panel](../odyssey/000.png)
+![The Odyssey Illustrated — Opening panel](./resized/000.png)
 
 *Panel 000 from The Odyssey Illustrated — a graphic novel rendition of Homer's epic.*
 
