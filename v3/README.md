@@ -30,10 +30,10 @@ S02-the-ask-nutrient.png,00:31
 S03-insufficient-evidence.png,00:37
 ```
 
-The `time` value is the **end timestamp** for that image in `MM:SS` format.
+The `time` value is the **start timestamp** for that image in `MM:SS` format.
 
-- First image starts at `00:00` and ends at its timestamp.
-- Each subsequent image starts where the previous one ended.
+- First image starts at `00:00` 
+- Each subsequent image starts at the specified timestamp
 - The final image remains on screen until the audio finishes.
 
 ## Requirements
